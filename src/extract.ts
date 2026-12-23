@@ -4,6 +4,7 @@ import { Readability } from '@mozilla/readability';
 export interface Extracted {
   title: string;
   description: string;
+  image: string | null;  // og:image / twitter:image, for previews
   feeds: string[];   // RSS/Atom feeds the page advertises (<link rel="alternate">)
   body: string;
   // content: inside the main article, not nav/footer. nofollow: the page doesn't vouch for it (rel=nofollow/ugc).
@@ -37,6 +38,18 @@ export function skipSite(site: string, seeds: { has(site: string): boolean }): b
 
 // Pages that are never useful results: account flows, edit/history views, wiki meta namespaces, feeds.
 const JUNK = /\/(login|log-in|signin|sign-in|signup|sign-up|register|logout|account|cart|checkout|share|feed)(\/|$|\?)|[?&](action=(edit|history|raw)|oldid=|diff=|replytocom=|share=)|\/wiki\/(Special|Talk|User|User_talk|Wikipedia|Wikipedia_talk|Template|Template_talk|Help|Portal|Category|File|Draft|Module):|\/w\/index\.php/i;
+
+/** An absolute http(s) image URL, or null. SVGs are excluded: they can carry scripts. */
+export function imageUrl(raw: string | null | undefined, base: string): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw.trim(), base);
+    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || /\.svgz?$/i.test(u.pathname)) return null;
+    return u.href.length <= 1000 ? u.href : null;
+  } catch {
+    return null;
+  }
+}
 
 export function normalizeUrl(href: string, base: string): string | null {
   let u: URL;
@@ -92,6 +105,11 @@ export function extract(html: string, pageUrl: string): Extracted {
     document.querySelector('meta[property="og:title"]')?.getAttribute('content') ||
       document.querySelector('title')?.textContent || '',
   ).slice(0, 300);
+  const imageRaw =
+    document.querySelector('meta[property="og:image" i], meta[property="og:image:url" i], meta[property="og:image:secure_url" i]')?.getAttribute('content') ||
+    document.querySelector('meta[name="twitter:image" i], meta[name="twitter:image:src" i], meta[property="twitter:image" i]')?.getAttribute('content') ||
+    document.querySelector('link[rel="image_src"]')?.getAttribute('href') || '';
+  const image = imageUrl(imageRaw, pageUrl);
   const description = clean(
     document.querySelector('meta[name="description" i]')?.getAttribute('content') ||
       document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '',
@@ -123,6 +141,7 @@ export function extract(html: string, pageUrl: string): Extracted {
     links: [...seen].map(([url, l]) => ({ url, anchor: l.anchor, nofollow: l.nofollow, content: contentLinks.size === 0 || contentLinks.has(url) })),
     trackers,
     feeds,
+    image,
     noindex: robotsMeta.includes('noindex'),
     nofollow: robotsMeta.includes('nofollow'),
   };

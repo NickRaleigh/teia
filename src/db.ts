@@ -130,6 +130,11 @@ function migrate(db: DB) {
     );
     CREATE INDEX IF NOT EXISTS posts_published ON posts(published DESC);
   `);
+  // Preview images (og:image, feed thumbnails), served to the homepage through teia's image proxy.
+  if (!has('pages', 'image')) db.exec('ALTER TABLE pages ADD COLUMN image TEXT');
+  if (!has('posts', 'image')) db.exec('ALTER TABLE posts ADD COLUMN image TEXT');
+  db.exec(`CREATE INDEX IF NOT EXISTS pages_image ON pages(image) WHERE image IS NOT NULL;
+           CREATE INDEX IF NOT EXISTS posts_image ON posts(image) WHERE image IS NOT NULL;`);
   if (!has('seeds', 'feed_checked')) db.exec('ALTER TABLE seeds ADD COLUMN feed_checked INTEGER NOT NULL DEFAULT 0');
 }
 

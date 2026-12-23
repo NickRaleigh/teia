@@ -21,6 +21,7 @@ services:
     depends_on: [teia]
     restart: unless-stopped
     command: crawl-loop
+    cpu_shares: 256           # lower priority than the web server when the CPU is busy
     healthcheck:
       disable: true           # the image's check is for the web server
     env_file: .env

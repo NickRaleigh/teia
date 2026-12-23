@@ -1,7 +1,7 @@
 import { DOMParser } from 'linkedom';
 import { type DB, siteOf, tx } from './db.ts';
 import { publicFetch, USER_AGENT, type Politeness } from './fetch.ts';
-import { extract, normalizeUrl } from './extract.ts';
+import { extract, imageUrl, normalizeUrl } from './extract.ts';
 
 /**
  * New posts from trusted sites, via their RSS/Atom/JSON feeds. Feeds come from imported
@@ -76,7 +76,8 @@ async function pollOne(db: DB, feed: FeedRow, priority: number): Promise<{ chang
   const oldest = now - KEEP_DAYS * 86400_000;
   let newPosts = 0;
   tx(db, () => {
-    const ins = db.prepare(`INSERT OR IGNORE INTO posts (url, site, title, published, feed, added_at) VALUES (?, ?, ?, ?, ?, ?)`);
+    const ins = db.prepare(`INSERT OR IGNORE INTO posts (url, site, title, published, feed, added_at, image) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    const setImage = db.prepare('UPDATE posts SET image = ? WHERE url = ? AND image IS NULL');
     const enqueue = db.prepare(`INSERT INTO frontier (url, site, hops, via, content, priority, added_at)
       SELECT ?, ?, 0, NULL, 1, ?, ? WHERE NOT EXISTS (SELECT 1 FROM pages WHERE url = ?)
       ON CONFLICT(url) DO UPDATE SET priority = max(priority, excluded.priority)`);
@@ -84,7 +85,8 @@ async function pollOne(db: DB, feed: FeedRow, priority: number): Promise<{ chang
       if (it.published < oldest) continue;
       const published = Math.min(it.published, now);  // feeds sometimes claim future dates
       const site = siteOf(it.url);
-      if (ins.run(it.url, site, it.title, published, feed.url, now).changes) {
+      if (it.image) setImage.run(it.image, it.url);  // posts seen before images were collected
+      if (ins.run(it.url, site, it.title, published, feed.url, now, it.image).changes) {
         newPosts++;
         // Fresh writing from trusted sites jumps the crawl queue.
         enqueue.run(it.url, site, priority, now, it.url);
@@ -95,21 +97,23 @@ async function pollOne(db: DB, feed: FeedRow, priority: number): Promise<{ chang
   return { changed: true, newPosts };
 }
 
-export interface FeedItem { url: string; title: string; published: number }
+export interface FeedItem { url: string; title: string; published: number; image: string | null }
 
 export function parseFeed(text: string, base: string): FeedItem[] {
   const out: FeedItem[] = [];
-  const add = (link: string | null | undefined, title: string | null | undefined, date: string | null | undefined) => {
+  const add = (link: string | null | undefined, title: string | null | undefined, date: string | null | undefined, image?: string | null) => {
     const url = link ? normalizeUrl(link.trim(), base) : null;
     const t = (title ?? '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
     const published = date ? Date.parse(date.trim()) : NaN;
-    if (url && t && Number.isFinite(published)) out.push({ url, title: t.slice(0, 300), published });
+    if (url && t && Number.isFinite(published)) out.push({ url, title: t.slice(0, 300), published, image: imageUrl(image, url) });
   };
+  // First image in a post's HTML content, as a fallback thumbnail.
+  const firstImg = (html: string | null) => html?.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1] ?? null;
 
   if (/^\s*\{/.test(text)) {  // JSON Feed
     try {
-      const j = JSON.parse(text) as { items?: { url?: string; title?: string; date_published?: string; date_modified?: string }[] };
-      for (const it of j.items ?? []) add(it.url, it.title, it.date_published ?? it.date_modified);
+      const j = JSON.parse(text) as { items?: { url?: string; title?: string; date_published?: string; date_modified?: string; image?: string; banner_image?: string; content_html?: string }[] };
+      for (const it of j.items ?? []) add(it.url, it.title, it.date_published ?? it.date_modified, it.image ?? it.banner_image ?? firstImg(it.content_html ?? null));
     } catch { /* not JSON after all */ }
     return out;
   }
@@ -122,14 +126,30 @@ export function parseFeed(text: string, base: string): FeedItem[] {
     }
     return null;
   };
+  // A post's image: media:thumbnail / media:content / image enclosure / itunes:image / first <img>.
+  const mediaImage = (el: Element): string | null => {
+    const thumb = el.getElementsByTagName('media:thumbnail')[0]?.getAttribute('url');
+    if (thumb) return thumb;
+    for (const m of el.getElementsByTagName('media:content')) {
+      if (m.getAttribute('medium') === 'image' || /^image\//.test(m.getAttribute('type') ?? '')) return m.getAttribute('url');
+    }
+    for (const e of [...el.getElementsByTagName('enclosure'), ...el.getElementsByTagName('link')]) {
+      if (/^image\//.test(e.getAttribute('type') ?? '') && (e.tagName.toLowerCase() === 'enclosure' || e.getAttribute('rel') === 'enclosure')) {
+        return e.getAttribute('url') ?? e.getAttribute('href');
+      }
+    }
+    return el.getElementsByTagName('itunes:image')[0]?.getAttribute('href') ?? null;
+  };
   for (const item of doc.getElementsByTagName('item')) {  // RSS
     add(tag(item, 'link') ?? item.getElementsByTagName('guid')[0]?.textContent, tag(item, 'title'),
-      tag(item, 'pubDate', 'dc:date', 'published', 'updated'));
+      tag(item, 'pubDate', 'dc:date', 'published', 'updated'),
+      mediaImage(item) ?? firstImg(tag(item, 'content:encoded', 'description')));
   }
   for (const entry of doc.getElementsByTagName('entry')) {  // Atom
     const links = [...entry.getElementsByTagName('link')];
     const link = links.find((l) => (l.getAttribute('rel') ?? 'alternate') === 'alternate') ?? links[0];
-    add(link?.getAttribute('href'), tag(entry, 'title'), tag(entry, 'published', 'updated'));
+    add(link?.getAttribute('href'), tag(entry, 'title'), tag(entry, 'published', 'updated'),
+      mediaImage(entry) ?? firstImg(tag(entry, 'content', 'summary')));
   }
   return out.slice(0, 100);
 }
@@ -155,7 +175,7 @@ async function discoverFeeds(db: DB, polite: Politeness): Promise<number> {
 
 // ---------- the homepage feed ----------
 
-export interface FeedEntry { url: string; title: string; site: string; published?: number; fetched?: number; trusted: boolean }
+export interface FeedEntry { url: string; title: string; site: string; published?: number; fetched?: number; trusted: boolean; image: string | null }
 
 /**
  * Fresh posts, ranked by trust and age (not votes): score = trust ÷ (hours old + 2)^1.4,
@@ -165,10 +185,11 @@ export const FRESH_FORMULA = 'trust ÷ (hours old + 2)^1.4, one post per site';
 
 export function freshPosts(db: DB, limit = 30): FeedEntry[] {
   const rows = db.prepare(`
-    SELECT p.url, p.title, p.site, p.published, s.weight, s.list, s.hub FROM posts p
+    SELECT p.url, p.title, p.site, p.published, s.weight, s.list, s.hub, coalesce(p.image, pg.image) AS image FROM posts p
     JOIN seeds s ON s.site = p.site
+    LEFT JOIN pages pg ON pg.url = p.url
     WHERE p.published > ? AND s.hub = 0 ORDER BY p.published DESC LIMIT 3000`).all(Date.now() - 14 * 86400_000) as
-    { url: string; title: string; site: string; published: number; weight: number; list: string | null }[];
+    { url: string; title: string; site: string; published: number; weight: number; list: string | null; image: string | null }[];
   const now = Date.now();
   const scored = rows.map((r) => ({
     ...r,
@@ -176,17 +197,17 @@ export function freshPosts(db: DB, limit = 30): FeedEntry[] {
   })).sort((a, b) => b.score - a.score);
   const seen = new Set<string>();
   return scored.filter((r) => !seen.has(r.site) && !!seen.add(r.site)).slice(0, limit)
-    .map((r) => ({ url: r.url, title: r.title, site: r.site, published: r.published, trusted: !r.list }));
+    .map((r) => ({ url: r.url, title: r.title, site: r.site, published: r.published, trusted: !r.list, image: r.image }));
 }
 
 export function justIndexed(db: DB, limit = 30): FeedEntry[] {
   const rows = db.prepare(`
-    SELECT p.url, p.title, p.site, p.fetched_at, p.hops FROM pages p
+    SELECT p.url, p.title, p.site, p.fetched_at, p.hops, p.image FROM pages p
     LEFT JOIN seeds s ON s.site = p.site
     WHERE p.status BETWEEN 200 AND 299 AND coalesce(p.title, '') != '' AND coalesce(s.hub, 0) = 0
       AND EXISTS (SELECT 1 FROM pages_fts WHERE rowid = p.id)
-    ORDER BY p.fetched_at DESC LIMIT 400`).all() as { url: string; title: string; site: string; fetched_at: number; hops: number }[];
+    ORDER BY p.fetched_at DESC LIMIT 400`).all() as { url: string; title: string; site: string; fetched_at: number; hops: number; image: string | null }[];
   const seen = new Set<string>();
   return rows.filter((r) => !seen.has(r.site) && !!seen.add(r.site)).slice(0, limit)
-    .map((r) => ({ url: r.url, title: r.title, site: r.site, fetched: r.fetched_at, trusted: r.hops === 0 }));
+    .map((r) => ({ url: r.url, title: r.title, site: r.site, fetched: r.fetched_at, trusted: r.hops === 0, image: r.image }));
 }

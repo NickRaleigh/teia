@@ -47,7 +47,7 @@ export function search(db: DB, q: string, opts: { limit?: number; extraTerms?: s
   }
 
   const perSite = new Map<string, number>();
-  return rows
+  const top = rows
     .map((r) => ({ ...r, score: r.relevance * (0.25 + 0.75 * r.trust) / (1 + 0.15 * r.trackers) }))
     .sort((a, b) => b.score - a.score)
     .filter((r) => {
@@ -56,23 +56,32 @@ export function search(db: DB, q: string, opts: { limit?: number; extraTerms?: s
       return seen < 2;
     })
     .slice(0, limit);
+  // Snippets are the expensive part, so they're made only for the results actually shown.
+  const snip = db.prepare(`SELECT snippet(pages_fts, 1, '${OPEN}', '${CLOSE}', '…', 28) AS s FROM pages_fts WHERE pages_fts MATCH ? AND rowid = ?`);
+  for (const r of top) {
+    const raw = (snip.get(r.match, r.id) as { s: string } | undefined)?.s ?? '';
+    r.snippet = escapeHtml(raw).replaceAll(OPEN, '<mark>').replaceAll(CLOSE, '</mark>');
+    delete (r as Partial<Ranked>).match;
+  }
+  return top;
 }
 
-function run(db: DB, match: string, ids?: number[]): Result[] {
+type Ranked = Result & { match: string };
+
+function run(db: DB, match: string, ids?: number[]): Ranked[] {
   const idFilter = ids?.length ? `AND p.id IN (${ids.map(Number).join(',')})` : '';
   const rows = db.prepare(`
     SELECT p.id, p.url, coalesce(nullif(p.title, ''), p.url) AS title, p.site, p.hops, p.trust, p.trackers,
-           -bm25(pages_fts, 5.0, 1.0) AS relevance,
-           snippet(pages_fts, 1, '${OPEN}', '${CLOSE}', '…', 28) AS snippet
+           -bm25(pages_fts, 5.0, 1.0) AS relevance, '' AS snippet
     FROM pages_fts JOIN pages p ON p.id = pages_fts.rowid
     WHERE pages_fts MATCH ? ${idFilter}
     ORDER BY bm25(pages_fts, 5.0, 1.0)
-    LIMIT 300`).all(match) as unknown as Result[];
-  for (const r of rows) r.snippet = escapeHtml(r.snippet).replaceAll(OPEN, '<mark>').replaceAll(CLOSE, '</mark>');
+    LIMIT 300`).all(match) as unknown as Ranked[];
+  for (const r of rows) r.match = match;
   return rows;
 }
 
-function dedupe(rows: Result[]): Result[] {
+function dedupe(rows: Ranked[]): Ranked[] {
   const seen = new Set<number>();
   return rows.filter((r) => !seen.has(r.id) && !!seen.add(r.id));
 }

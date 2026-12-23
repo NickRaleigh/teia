@@ -128,13 +128,13 @@ export class Indexer {
       const known = this.db.prepare('SELECT trust FROM pages WHERE url = ? AND trust > 0').get(finalUrl) as { trust: number } | undefined;
       const trust = known?.trust ?? this.provisionalTrust(finalUrl, finalSite, finalHops);
       const row = this.db.prepare(`
-        INSERT INTO pages (url, site, hops, via, status, title, description, trackers, trust, fetched_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO pages (url, site, hops, via, status, title, description, image, trackers, trust, fetched_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(url) DO UPDATE SET
           status = excluded.status, title = excluded.title, description = excluded.description,
-          trackers = excluded.trackers, fetched_at = excluded.fetched_at
+          image = excluded.image, trackers = excluded.trackers, fetched_at = excluded.fetched_at
         RETURNING id`,
-      ).get(finalUrl, finalSite, finalHops, via, page.status, doc.title, doc.description, doc.trackers, trust, Date.now()) as { id: number };
+      ).get(finalUrl, finalSite, finalHops, via, page.status, doc.title, doc.description, doc.image, doc.trackers, trust, Date.now()) as { id: number };
 
       this.db.prepare('DELETE FROM pages_fts WHERE rowid = ?').run(row.id);
       // Hub pages (link lists like HN's front page) are crawled for links but never shown as results.

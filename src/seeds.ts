@@ -60,7 +60,8 @@ export function addSeed(db: DB, indexer: Indexer, input: string, weight = 1, not
   tx(db, () => {
     // Adding a site by hand promotes it out of any imported list it was part of.
     db.prepare(`INSERT INTO seeds (site, weight, note) VALUES (?, ?, ?)
-      ON CONFLICT(site) DO UPDATE SET weight = excluded.weight, note = coalesce(excluded.note, note),
+      ON CONFLICT(site) DO UPDATE SET weight = excluded.weight,
+        note = coalesce(excluded.note, CASE WHEN list IS NOT NULL THEN NULL ELSE note END),  -- a list's name isn't a note
         cap = CASE WHEN list IS NOT NULL THEN NULL ELSE cap END, list = NULL`).run(site, weight, note);
     db.prepare('UPDATE pages SET hops = 0 WHERE site = ?').run(site);
     db.prepare(`INSERT INTO frontier (url, site, hops, via, content, priority, added_at) VALUES (?, ?, 0, NULL, 1, ?, ?)

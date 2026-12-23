@@ -13,6 +13,7 @@ import type { IncomingMessage } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { listBangs, resolveBang } from './bangs.ts';
 import { FRESH_FORMULA, freshPosts, justIndexed } from './feeds.ts';
+import { imageKnown, proxyImage } from './images.ts';
 
 // Changing the seed list or importing places is allowed from this machine, or anywhere with TEIA_ADMIN_TOKEN.
 const ADMIN_TOKEN = process.env.TEIA_ADMIN_TOKEN;
@@ -168,6 +169,24 @@ export function serve(db: DB, port: number, host = process.env.TEIA_HOST ?? '127
         return;
       }
 
+      // Preview images, fetched by teia so the sites behind them never see the viewer.
+      if (url.pathname === '/img') {
+        const src = url.searchParams.get('u') ?? '';
+        const img = src && imageKnown(db, src) ? await proxyImage(src) : null;
+        if (!img) {
+          res.writeHead(404, { 'cache-control': 'max-age=3600' }).end();
+          return;
+        }
+        res.writeHead(200, {
+          'content-type': img.type,
+          'cache-control': 'public, max-age=604800, immutable',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': "default-src 'none'; sandbox",
+        });
+        res.end(img.body);
+        return;
+      }
+
       if (url.pathname === '/api/feed') {
         const kind = url.searchParams.get('kind') === 'indexed' ? 'indexed' : 'fresh';
         json(200, kind === 'fresh'
@@ -251,7 +270,7 @@ export function serve(db: DB, port: number, host = process.env.TEIA_HOST ?? '127
           return;
         }
         if (!canEdit(req)) {
-          json(403, { error: 'Trusted sites can only be changed from this computer (or with TEIA_ADMIN_TOKEN).' });
+          json(403, { error: ADMIN_TOKEN ? 'Sign in with the admin token to change trusted sites.' : 'Trusted sites can only be changed from the computer teia runs on.', signIn: !!ADMIN_TOKEN });
           return;
         }
         if (req.method === 'POST') {
@@ -299,7 +318,7 @@ export function serve(db: DB, port: number, host = process.env.TEIA_HOST ?? '127
 
       if (url.pathname.startsWith('/api/places/')) {
         if (!canEdit(req)) {
-          json(403, { error: 'Places can only be imported from this computer (or with TEIA_ADMIN_TOKEN).' });
+          json(403, { error: ADMIN_TOKEN ? 'Sign in with the admin token to import places.' : 'Places can only be imported from the computer teia runs on.', signIn: !!ADMIN_TOKEN });
           return;
         }
         try {

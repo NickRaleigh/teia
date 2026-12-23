@@ -71,12 +71,12 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    padding: 9vh 20px 6vh;
-    gap: 6px;
+    padding: 7vh 20px 6vh;
+    gap: 4px;
   }
 
   /* ---- homepage feed ---- */
-  .feed { width: 100%; max-width: 620px; margin-top: 44px; }
+  .feed { width: 100%; max-width: 620px; margin-top: 30px; }
   .feed-tabs { display: flex; gap: 18px; align-items: baseline; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
   .feed-tabs button {
     border: 0; background: none; padding: 6px 0 8px; margin-bottom: -1px; cursor: pointer;
@@ -86,8 +86,13 @@
   .feed-tabs .how { margin-left: auto; color: var(--faint); font-size: 12px; cursor: help; }
   .feed ol { list-style: none; margin: 0; padding: 0; counter-reset: feed; }
   .feed li[hidden] { display: none; }
-  .feed li { counter-increment: feed; display: grid; grid-template-columns: 2.2em 1fr; padding: 7px 0; line-height: 1.35; }
-  .feed li::before { content: counter(feed) "."; color: var(--faint); font-size: 13px; text-align: right; padding-right: .7em; padding-top: 2px; }
+  .feed li { counter-increment: feed; display: grid; grid-template-columns: 2.2em 1fr auto; column-gap: 12px; padding: 8px 0; line-height: 1.35; align-items: start; }
+  .feed li .thumb {
+    grid-column: 3; grid-row: 1 / span 2; width: 104px; aspect-ratio: 16 / 9; border-radius: 6px;
+    object-fit: cover; background: var(--surface-2); border: 1px solid var(--border);
+  }
+  .feed li::before { content: counter(feed) "."; color: var(--faint); font-size: 13px; text-align: right; padding-top: 2px; grid-row: 1; }
+  .feed li a.t { grid-column: 2; }
   .feed li a.t { color: var(--text); text-decoration: none; font-size: 15px; }
   .feed li a.t:visited { color: var(--muted); }
   .feed li a.t:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -96,20 +101,20 @@
   .feed .more { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 8px 0 0 2.2em; font-size: 14px; }
   .feed .empty { color: var(--faint); font-size: 14px; padding: 10px 0; }
   .logo {
-    font-size: clamp(96px, 18vw, 168px);
+    font-size: clamp(76px, 11vw, 112px);
     line-height: 1;
     user-select: none;
     filter: drop-shadow(0 6px 30px rgba(159, 180, 217, 0.12));
   }
   .wordmark {
-    margin: 10px 0 0;
-    font-size: 44px;
+    margin: 4px 0 0;
+    font-size: 34px;
     font-weight: 600;
     letter-spacing: -0.02em;
   }
-  .tagline { margin: 0 0 28px; color: var(--muted); }
+  .tagline { margin: 0 0 20px; color: var(--faint); font-size: 14.5px; }
   .tagline em { font-style: normal; color: var(--text); }
-  .stats { margin-top: 18px; color: var(--faint); font-size: 13px; text-align: center; }
+  .stats { margin-top: 12px; color: var(--faint); font-size: 12.5px; text-align: center; }
   .stats a { color: var(--muted); }
 
   /* ---- search box ---- */
@@ -387,9 +392,8 @@
 <section class="hero">
   <div class="logo" role="img" aria-label="spider web">🕸️</div>
   <h1 class="wordmark">teia</h1>
-  <p class="tagline">a web search grown from <em>trusted sites</em>. No ads, no tracking, nothing hidden in the ranking.</p>
-  <form class="search" role="search"><input name="q" type="search" autocomplete="off" autofocus aria-label="Search" placeholder="Search the small web"><button aria-label="Search">⌕</button></form>
-  <div class="hint">Type <code data-fill="add: ">add: example.org</code> to trust a site, <code data-fill="place: ">place: your town</code> to add its local places, or <code data-fill="!w ">!w</code> <code data-fill="!aw ">!aw</code> <code data-fill="!gh ">!gh</code>… to jump to <a href="#" class="show-bangs">another site</a></div>
+  <p class="tagline">search grown from <em>trusted sites</em> · no ads, no tracking</p>
+  <form class="search" role="search"><input name="q" type="search" autocomplete="off" autofocus aria-label="Search" placeholder="Search, or try !w, add:, place:"><button aria-label="Search">⌕</button></form>
   <div class="stats" id="stats"></div>
   <section class="feed" aria-label="Fresh from trusted sites">
     <div class="feed-tabs" role="tablist">
@@ -463,9 +467,9 @@ syncThemeLabel();
 // ---------- stats ----------
 fetch('/api/stats').then((r) => r.json()).then((s) => {
   const n = (x) => Number(x).toLocaleString();
-  $('#stats').innerHTML = `${n(s.pages)} pages · ${n(s.sites)} sites · grown from <a href="/trusted" data-nav>${n(s.seeds)} trusted sites</a>` +
-    (s.places ? ` · ${n(s.places)} places in ${esc(s.placeArea)}` : '') +
-    (s.guide ? ` · guided by ${esc(s.guide)}` : '');
+  $('#stats').innerHTML = `${n(s.pages)} pages from <a href="/trusted" data-nav>${n(s.seeds)} trusted sites</a> · <a href="#" class="show-bangs">tips</a>`;
+  $('#stats').title = [`${n(s.sites)} sites indexed`, s.places ? `${n(s.places)} places in ${s.placeArea}` : '', s.guide ? `guided by ${s.guide}` : '']
+    .filter(Boolean).join(' · ');
   $('#formula').textContent = s.formula;
 });
 
@@ -962,6 +966,34 @@ async function runCommand(cmd, raw) {
   if (cmd.kind === 'place') return placeCommand(cmd.name);
 }
 
+/**
+ * When an edit needs the admin token (teia on a server), ask for it right in the panel,
+ * check it, remember it in this browser, then retry what was asked.
+ */
+function signInPanel(panel, title, retry) {
+  panel.innerHTML = `<h2>${esc(title)}</h2>
+    <p class="sub">This teia runs on a server, so changes need its admin token (<code>TEIA_ADMIN_TOKEN</code> in its <code>.env</code>). This browser will remember it.</p>
+    <form class="add-seed sign-in-inline">
+      <input name="token" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="current-password" required>
+      <button class="btn" type="submit">Sign in and continue</button>
+    </form>
+    <div class="form-msg"></div>`;
+  const form = $('form', panel);
+  $('input', form).focus();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    localStorage.setItem('teia-token', new FormData(form).get('token'));
+    const who = await fetch('/api/whoami').then((r) => r.json());
+    if (!who.canEdit) {
+      localStorage.removeItem('teia-token');
+      $('.form-msg', panel).classList.add('err');
+      $('.form-msg', panel).textContent = "That token didn't work.";
+      return;
+    }
+    retry();
+  });
+}
+
 let addPoll = null;
 async function addCommand({ site, note }) {
   clearTimeout(addPoll);
@@ -970,11 +1002,12 @@ async function addCommand({ site, note }) {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ site, note, weight: 1 }),
   });
   const body = await r.json();
+  if (r.status === 403 && body.signIn) { signInPanel(panel, `Sign in to trust ${site}`, () => addCommand({ site, note })); return; }
   if (!r.ok) { panel.innerHTML = `<h2>Couldn't add that site</h2><p class="sub err">${esc(body.error)}</p>`; return; }
   const s = body.seed.site;
   const head = body.wasTrusted
     ? `<h2>🌱 ${esc(s)} is already trusted</h2><p class="sub">${body.seed.pages} of its pages are in the index.${note ? ' Note updated.' : ''}</p>`
-    : `<h2>🌱 Now trusting ${esc(s)}</h2><p class="sub">Trust will flow from it to the sites it links to. Added to <code>seeds.txt</code>.</p>`;
+    : `<h2>🌱 Now trusting ${esc(s)}</h2><p class="sub">Trust will flow from it to the sites it links to. Saved to your seed list.</p>`;
   const render = (info) => {
     const pages = info.pages.length
       ? `<ul class="pages">${info.pages.map((p) => `<li><a href="${esc(p.url)}" rel="noopener">${esc(p.title || p.url)}</a></li>`).join('')}</ul>` : '';
@@ -1002,6 +1035,7 @@ async function placeCommand(name) {
   let panel = showPanel(`<h2>📍 Finding “${esc(name)}”…</h2><div class="busy-line">Looking it up on OpenStreetMap</div>`);
   const r = await fetch('/api/places/areas?q=' + encodeURIComponent(name));
   const body = await r.json();
+  if (r.status === 403 && body.signIn) { signInPanel(panel, `Sign in to add places for ${name}`, () => placeCommand(name)); return; }
   if (!r.ok) { panel.innerHTML = `<h2>Couldn't look that up</h2><p class="sub err">${esc(body.error)}</p>`; return; }
   if (!body.areas.length) { panel.innerHTML = `<h2>No place called “${esc(name)}”</h2><p class="sub">Try adding a region or country, e.g. <code>place: Springfield, IL</code>.</p>`; return; }
 
@@ -1027,6 +1061,7 @@ async function previewArea(area) {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bbox: area.bbox, area: label }),
   });
   const p = await r.json();
+  if (r.status === 403 && p.signIn) { signInPanel(panel, `Sign in to import places for ${label}`, () => previewArea(area)); return; }
   if (!r.ok) { panel.innerHTML = `<h2>Couldn't read places for ${esc(label)}</h2><p class="sub err">${esc(p.error)}</p>`; return; }
   if (!p.total) { panel.innerHTML = `<h2>No places found in ${esc(label)}</h2>`; return; }
 
@@ -1128,6 +1163,7 @@ async function loadFeed(kind = localStorage.getItem('teia-feed') ?? 'fresh') {
   list.innerHTML = entries.map((e, i) => `<li${i >= FEED_SHOWN ? ' hidden' : ''}>
     <a class="t" href="${esc(e.url)}" data-click="${esc(e.url)}" rel="noopener">${esc(e.title)}</a>
     <span class="m">${e.trusted ? '<span class="star" title="from a site you trust">★</span> ' : ''}${esc(e.site)} · ${ago(e.published ?? e.fetched)}</span>
+    ${e.image ? `<img class="thumb" src="/img?u=${encodeURIComponent(e.image)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
   </li>`).join('') + (entries.length > FEED_SHOWN ? `<li style="display:block"><button class="more" type="button">more</button></li>` : '');
 }
 document.addEventListener('click', (e) => {
@@ -1156,12 +1192,18 @@ async function bangTarget(q) {
 
 async function showBangs() {
   const bangs = await bangList;
-  showPanel(`<h2>!bangs</h2>
+  showPanel(`<h2>Tips</h2>
+    <ul class="pages" style="padding-left: 0; list-style: none; margin-bottom: 18px">
+      <li><code data-q="add: ">add: example.org</code> trust a site; teia indexes it and follows its links</li>
+      <li><code data-q="place: ">place: your town</code> add a town's local places, shown above web results</li>
+      <li><b>why is this here?</b> under any result shows how teia found it and how it was scored</li>
+    </ul>
+    <h2>!bangs</h2>
     <p class="sub">Put one anywhere in a search to jump straight to that site, e.g. <code>!w spider silk</code>. A lone <code>!</code> jumps to teia's top result.
     teia still indexes around what you searched, in the background. Edit <code>bangs.txt</code> to add your own.</p>
     <ul class="pages" style="columns: 2; padding-left: 0; list-style: none">${bangs.map((b) =>
       `<li><code>${b.names.map((n) => '!' + esc(n)).join(' ')}</code> ${esc(b.description)}</li>`).join('')}</ul>`);
-  document.title = '!bangs · teia';
+  document.title = 'Tips · teia';
 }
 
 document.addEventListener('click', (e) => {
