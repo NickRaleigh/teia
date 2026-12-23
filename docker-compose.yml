@@ -1,0 +1,30 @@
+# teia on a home server. Put settings in .env (see .env.example), then:
+#   docker compose up -d --build
+services:
+  teia:
+    build: .
+    image: teia:latest
+    pull_policy: build
+    restart: unless-stopped
+    ports:
+      - "${TEIA_PORT:-3000}:3000"
+    env_file: .env
+    volumes:
+      - ./data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach Ollama on the host
+
+  # Keeps growing the index: CRAWL_PAGES pages every CRAWL_EVERY, then recomputes trust.
+  crawler:
+    image: teia:latest
+    pull_policy: never        # built by the teia service above
+    depends_on: [teia]
+    restart: unless-stopped
+    command: crawl-loop
+    healthcheck:
+      disable: true           # the image's check is for the web server
+    env_file: .env
+    volumes:
+      - ./data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

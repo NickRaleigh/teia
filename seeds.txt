@@ -1,0 +1,64 @@
+# teia seed list: sites trusted to link to good things.
+# format:  site-or-url  [weight]  # note
+# Trust flows outward from these through their links, decaying with each hop.
+
+# reference
+en.wikipedia.org 2 cap=3000   # encyclopedia; its external links are a strong trust signal
+plato.stanford.edu 1.5        # Stanford Encyclopedia of Philosophy
+www.gutenberg.org             # public-domain books
+developer.mozilla.org         # web platform docs
+www.w3.org                    # web standards
+ourworldindata.org            # research and data
+publicdomainreview.org        # essays on public-domain works
+
+# science & long-form writing
+www.quantamagazine.org        # science journalism
+aeon.co                       # essays
+solar.lowtechmagazine.com     # low-tech magazine
+www.inkandswitch.com          # research lab essays
+ciechanow.ski                 # interactive explainers
+www.righto.com                # hardware archaeology
+www.gwern.net                 # long-form essays
+
+# independent software writing
+danluu.com
+jvns.ca
+simonwillison.net
+lwn.net                       # Linux and free software news
+www.hillelwayne.com
+rachelbythebay.com
+fasterthanli.me
+paulgraham.com
+www.marginalia.nu             # small-web search engine author
+sqlite.org
+
+# culture & the open web
+www.eff.org                   # digital rights
+kottke.org
+waxy.org
+www.robinsloan.com
+maggieappleton.com
+xkcd.com
+
+# reference & documentation
+wiki.archlinux.org 1.5            # the best Linux reference; links to upstream docs
+man7.org                          # Linux man pages
+www.gnu.org                       # GNU manuals
+docs.kernel.org                   # Linux kernel docs
+docs.python.org
+doc.rust-lang.org
+go.dev
+standardebooks.org                # carefully produced public-domain ebooks
+openlibrary.org cap=300           # library catalog; asks for a 10s crawl delay
+
+# directories of good small sites (hubs: their links matter more than their pages)
+ooh.directory                     # hand-curated blog directory by topic
+indieweb.org                      # IndieWeb wiki
+512kb.club                        # tiny, fast personal sites
+personalsit.es                    # personal websites directory
+
+# link aggregators: crawled for the stories they link to, never their comment threads.
+# HN asks for 30s between requests, so this fills in slowly. /front?day= pages walk back through past days.
+news.ycombinator.com 0.5 hub cap=150 only=^/(news|best|front)?(\?.*)?$   # Hacker News front pages only
+news.ycombinator.com/best 0.5 hub cap=150 only=^/(news|best|front)?(\?.*)?$
+news.ycombinator.com/front 0.5 hub cap=150 only=^/(news|best|front)?(\?.*)?$

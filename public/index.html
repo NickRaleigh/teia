@@ -1,0 +1,1264 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>teia</title>
+<link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="teia">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕸️</text></svg>">
+<script>
+  // On a server with TEIA_ADMIN_TOKEN, editing requests carry the token you signed in with.
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const token = localStorage.getItem('teia-token');
+    const url = typeof input === 'string' ? input : input.url;
+    if (token && url.startsWith('/api/')) init = { ...init, headers: { ...(init.headers ?? {}), 'x-teia-token': token } };
+    return nativeFetch(input, init);
+  };
+  // Dark by default; remember an explicit choice.
+  const saved = localStorage.getItem('teia-theme');
+  if (saved) document.documentElement.dataset.theme = saved;
+</script>
+<style>
+  :root {
+    --bg: #0d0e11;
+    --surface: #15171c;
+    --surface-2: #1c1f26;
+    --border: #2a2e37;
+    --text: #e4e6eb;
+    --muted: #8e95a3;
+    --faint: #5d6470;
+    --link: #b9c8e8;
+    --link-visited: #c7b6e0;
+    --accent: #9fb4d9;
+    --mark: rgba(159, 180, 217, 0.18);
+    --good: #8cc9a3;
+    --warn: #d9b26f;
+    color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --bg: #fbfbfa;
+    --surface: #ffffff;
+    --surface-2: #f2f2f0;
+    --border: #e1e1dd;
+    --text: #1d1f23;
+    --muted: #5f6570;
+    --faint: #9298a1;
+    --link: #2c4f8f;
+    --link-visited: #5e3f8c;
+    --accent: #3d5f9e;
+    --mark: rgba(61, 95, 158, 0.12);
+    --good: #2e7d4f;
+    --warn: #9a6a12;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  a { color: var(--link); }
+  button { font: inherit; color: inherit; }
+
+  /* ---- home: logo front and center ---- */
+  .hero {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 9vh 20px 6vh;
+    gap: 6px;
+  }
+
+  /* ---- homepage feed ---- */
+  .feed { width: 100%; max-width: 620px; margin-top: 44px; }
+  .feed-tabs { display: flex; gap: 18px; align-items: baseline; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+  .feed-tabs button {
+    border: 0; background: none; padding: 6px 0 8px; margin-bottom: -1px; cursor: pointer;
+    color: var(--faint); font-size: 14px; border-bottom: 2px solid transparent;
+  }
+  .feed-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .feed-tabs .how { margin-left: auto; color: var(--faint); font-size: 12px; cursor: help; }
+  .feed ol { list-style: none; margin: 0; padding: 0; counter-reset: feed; }
+  .feed li[hidden] { display: none; }
+  .feed li { counter-increment: feed; display: grid; grid-template-columns: 2.2em 1fr; padding: 7px 0; line-height: 1.35; }
+  .feed li::before { content: counter(feed) "."; color: var(--faint); font-size: 13px; text-align: right; padding-right: .7em; padding-top: 2px; }
+  .feed li a.t { color: var(--text); text-decoration: none; font-size: 15px; }
+  .feed li a.t:visited { color: var(--muted); }
+  .feed li a.t:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .feed li .m { grid-column: 2; color: var(--faint); font-size: 12.5px; margin-top: 2px; }
+  .feed li .m .star { color: var(--good); }
+  .feed .more { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 8px 0 0 2.2em; font-size: 14px; }
+  .feed .empty { color: var(--faint); font-size: 14px; padding: 10px 0; }
+  .logo {
+    font-size: clamp(96px, 18vw, 168px);
+    line-height: 1;
+    user-select: none;
+    filter: drop-shadow(0 6px 30px rgba(159, 180, 217, 0.12));
+  }
+  .wordmark {
+    margin: 10px 0 0;
+    font-size: 44px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .tagline { margin: 0 0 28px; color: var(--muted); }
+  .tagline em { font-style: normal; color: var(--text); }
+  .stats { margin-top: 18px; color: var(--faint); font-size: 13px; text-align: center; }
+  .stats a { color: var(--muted); }
+
+  /* ---- search box ---- */
+  form.search { width: 100%; max-width: 620px; position: relative; }
+  form.search input {
+    width: 100%;
+    padding: 14px 52px 14px 20px;
+    font: inherit;
+    font-size: 17px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  form.search input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--mark); }
+  form.search button {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  }
+  form.search button:hover { color: var(--text); background: var(--surface-2); }
+
+  /* ---- results view ---- */
+  .topbar {
+    display: none;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 1000;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(8px);
+  }
+  .topbar .home { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text); }
+  .topbar .home .mini { font-size: 30px; line-height: 1; }
+  .topbar .home b { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+  .topbar form.search input { padding: 10px 48px 10px 18px; font-size: 16px; }
+
+  body.has-results .hero { display: none; }
+  body.has-results .topbar { display: flex; }
+
+  main { display: none; width: 100%; max-width: 760px; padding: 20px 24px 60px; margin-left: clamp(0px, 8vw, 150px); }
+  body.has-results main { display: block; }
+
+  .summary { color: var(--faint); font-size: 13px; margin: 4px 0 18px; }
+
+  .result { margin: 0 0 26px; }
+  .result .site { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; overflow: hidden; }
+  .result .site .path { color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .result h3 { margin: 2px 0 4px; font-size: 19px; font-weight: 500; line-height: 1.3; }
+  .result h3 a { text-decoration: none; }
+  .result h3 a:hover { text-decoration: underline; }
+  .result h3 a:visited { color: var(--link-visited); }
+  .result p { margin: 0; color: var(--text); opacity: .86; font-size: 15px; }
+  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 2px; }
+
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12.5px; color: var(--faint); align-items: center; }
+  .trustbar { display: inline-flex; gap: 2px; vertical-align: middle; margin-right: 4px; }
+  .trustbar i { width: 7px; height: 7px; border-radius: 2px; background: var(--border); }
+  .trustbar i.on { background: var(--accent); }
+  .meta .seed { color: var(--good); }
+  .meta .trk { color: var(--warn); }
+  .meta button.why {
+    border: 0; background: none; padding: 0; cursor: pointer; color: var(--faint);
+    text-decoration: underline dotted; text-underline-offset: 3px;
+  }
+  .meta button.why:hover { color: var(--text); }
+
+  .explain {
+    margin-top: 10px; padding: 14px 16px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    font-size: 13.5px; color: var(--muted);
+  }
+  .explain h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); font-weight: 600; }
+  .explain section + section { margin-top: 12px; }
+  .chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .chain span.node { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; color: var(--text); }
+  .chain span.node.seed { border-color: color-mix(in srgb, var(--good) 50%, var(--border)); }
+  .chain .arrow { color: var(--faint); }
+  .explain ul { margin: 0; padding-left: 18px; }
+  .explain code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+
+  .group-label {
+    display: flex; align-items: center; gap: 10px;
+    margin: 34px 0 16px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint);
+  }
+  .group-label::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+  .live-status { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 13px; margin: 26px 0 0; min-height: 20px; }
+  .live-status.busy::before {
+    content: ""; width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .live-status.busy::before { animation: none; } }
+
+  .terms:not(:empty)::before { content: " · related: "; }
+  .terms a { color: var(--muted); text-decoration: none; }
+  .terms a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+  .terms a + a::before { content: ", "; color: var(--faint); display: inline-block; white-space: pre; }
+
+  .empty { color: var(--muted); }
+
+  /* ---- places ---- */
+  .places { margin: 0 0 30px; padding: 6px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  .places header { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 16px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+  .place { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 10px 16px; border-top: 1px solid var(--border); }
+  .place:first-of-type { border-top: 0; }
+  .place .name { font-weight: 500; font-size: 16px; }
+  .place .cat { color: var(--muted); font-size: 13px; }
+  .place .addr { color: var(--muted); font-size: 13.5px; grid-column: 1; }
+  .place .links { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 12px; align-items: center; font-size: 13.5px; }
+  .place .links a { color: var(--link); text-decoration: none; }
+  .place .links a:hover { text-decoration: underline; }
+  .place .conf { font-size: 12px; color: var(--faint); }
+  .places header select.area-switch {
+    font: inherit; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 1px 4px; margin-left: 4px;
+  }
+  .place[hidden] { display: none; }
+  .place.focus { background: var(--surface-2); }
+  .places header .ctrl { display: flex; gap: 10px; align-items: center; text-transform: none; letter-spacing: 0; font-size: 13px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: var(--bg); color: var(--muted); padding: 3px 10px; cursor: pointer; font-size: 12.5px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text); }
+  .places header .ctrl .linkish { font-size: 12.5px; }
+  .place .dist { color: var(--accent); font-size: 13px; white-space: nowrap; }
+  .place-map { position: relative; }
+  .place-map.picking, .place-map.picking .leaflet-interactive, .place-map.picking .leaflet-container { cursor: crosshair !important; }
+  .pick-banner {
+    position: absolute; z-index: 500; left: 50%; top: 10px; transform: translateX(-50%);
+    background: var(--surface); color: var(--text); border: 1px solid var(--accent); border-radius: 8px;
+    padding: 6px 12px; font-size: 13px; box-shadow: 0 4px 18px rgba(0,0,0,.35); white-space: nowrap;
+  }
+  .pick-banner button { margin-left: 10px; }
+  .loc-panel { padding: 12px 16px 14px; border-bottom: 1px solid var(--border); background: var(--bg); font-size: 14px; }
+  .loc-panel form { display: flex; gap: 8px; flex-wrap: wrap; }
+  .loc-panel input {
+    flex: 1 1 260px; font: inherit; font-size: 14.5px; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; outline: none;
+  }
+  .loc-panel input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--mark); }
+  .loc-panel .btn { padding: 8px 14px; }
+  .loc-panel .alt { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; color: var(--faint); font-size: 13px; align-items: center; }
+  .loc-panel .loc-msg { margin-top: 8px; color: var(--muted); font-size: 13px; }
+  .loc-panel .loc-msg.err { color: var(--warn); }
+  .loc-panel .loc-choices { display: grid; gap: 6px; margin-top: 10px; }
+  .loc-panel .loc-choices button { text-align: left; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 13.5px; }
+  .loc-panel .loc-choices button:hover { border-color: var(--accent); }
+  .home-pin { font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+  /* isolation keeps Leaflet's internal z-indexes (400+) from escaping over the sticky search bar */
+  .place-map { isolation: isolate; z-index: 0; height: 340px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+  .place-map .leaflet-container { background: var(--surface-2); font: inherit; }
+  [data-theme="dark"] .place-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.82) contrast(.9) saturate(.6); }
+  .place-map .leaflet-popup-content-wrapper, .place-map .leaflet-popup-tip { background: var(--surface); color: var(--text); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .place-map .leaflet-popup-content { margin: 10px 14px; font-size: 13.5px; line-height: 1.45; }
+  .place-map .leaflet-popup-content b { font-size: 14.5px; font-weight: 600; }
+  .place-map .leaflet-popup-content .pc { color: var(--muted); }
+  .place-map .leaflet-popup-content a { color: var(--link); }
+  .place-map .leaflet-control-attribution { background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--faint); font-size: 10.5px; }
+  .place-map .leaflet-control-attribution a { color: var(--muted); }
+  .place-map .leaflet-bar a { background: var(--surface); color: var(--text); border-color: var(--border); }
+  .place-map .leaflet-bar a:hover { background: var(--surface-2); }
+  .place .links button.on-map { border: 0; background: none; padding: 0; color: var(--link); cursor: pointer; font-size: 13.5px; }
+  .place .links button.on-map:hover { text-decoration: underline; }
+  .places .more-places {
+    display: block; width: 100%; border: 0; border-top: 1px solid var(--border); background: none;
+    padding: 10px 16px; text-align: left; color: var(--accent); cursor: pointer; font-size: 14px;
+  }
+  .places .more-places:hover { background: var(--surface-2); }
+  .places .attrib { padding: 6px 16px 4px; font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--border); }
+
+  /* ---- trusted sites ---- */
+  #trusted { display: none; }
+  body.trusted-view .hero, body.trusted-view main { display: none; }
+  body.trusted-view .topbar { display: flex; }
+  body.trusted-view #trusted { display: block; width: 100%; max-width: 760px; padding: 28px 24px 60px; margin-left: clamp(0px, 8vw, 150px); }
+  #trusted h2 { margin: 0 0 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }
+  #trusted .lede { color: var(--muted); margin: 0 0 22px; max-width: 60ch; }
+  .add-seed { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+  .add-seed input, .add-seed select {
+    font: inherit; font-size: 15px; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; outline: none;
+  }
+  .add-seed input:focus, .add-seed select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--mark); }
+  .add-seed input[name=site] { flex: 2 1 220px; }
+  .add-seed input[name=note] { flex: 3 1 220px; }
+  .btn {
+    font: inherit; font-size: 14.5px; cursor: pointer; border-radius: 8px; padding: 9px 16px;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--bg); font-weight: 600;
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn.ghost { background: transparent; color: var(--accent); padding: 4px 12px; font-size: 13px; font-weight: 500; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .form-msg { min-height: 20px; font-size: 13.5px; color: var(--muted); margin-bottom: 18px; }
+  .form-msg.err { color: var(--warn); }
+  .seed-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+  .seed-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 18px; align-items: center; padding: 11px 2px; border-bottom: 1px solid var(--border); }
+  .seed-list .s-site a { color: var(--text); text-decoration: none; font-weight: 500; }
+  .seed-list .s-site a:hover { text-decoration: underline; }
+  .seed-list .s-note { grid-column: 1; color: var(--faint); font-size: 13px; }
+  .seed-list .s-stats { grid-row: 1 / span 2; grid-column: 2; color: var(--faint); font-size: 13px; text-align: right; white-space: nowrap; }
+  .seed-list .s-stats .status { display: block; color: var(--good); }
+  .seed-list button.remove {
+    grid-row: 1 / span 2; grid-column: 3; border: 0; background: none; color: var(--faint); cursor: pointer;
+    width: 30px; height: 30px; border-radius: 50%; font-size: 15px;
+  }
+  .seed-list button.remove:hover { color: var(--warn); background: var(--surface-2); }
+  .readonly-note { color: var(--faint); font-size: 13.5px; margin-bottom: 18px; }
+
+  /* ---- commands (add: / place:) ---- */
+  .hint { margin-top: 14px; color: var(--faint); font-size: 13px; text-align: center; }
+  .hint code, .cmd code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; cursor: pointer; }
+  .hint code:hover { color: var(--text); border-color: var(--accent); }
+  .cmd { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 18px 20px; margin: 8px 0 24px; }
+  .cmd h2 { margin: 0 0 4px; font-size: 19px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+  .cmd .sub { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  .cmd .err { color: var(--warn); }
+  .cmd ul.pages { margin: 10px 0 0; padding-left: 18px; font-size: 14.5px; }
+  .cmd ul.pages li { margin: 3px 0; }
+  .cmd .busy-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
+  .cmd .busy-line::before {
+    content: ""; width: 12px; height: 12px; border-radius: 50%; flex: none;
+    border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite;
+  }
+  .choices { display: grid; gap: 8px; }
+  .choice {
+    text-align: left; border: 1px solid var(--border); background: var(--bg); border-radius: 10px;
+    padding: 10px 14px; cursor: pointer; display: grid; gap: 2px;
+  }
+  .choice:hover:not(:disabled) { border-color: var(--accent); }
+  .choice:disabled { opacity: .55; cursor: not-allowed; }
+  .choice b { font-weight: 500; }
+  .choice span { color: var(--faint); font-size: 13px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 6px 0 16px; }
+  .group {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 0 10px; align-items: start;
+    border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; cursor: pointer; background: var(--bg);
+  }
+  .group:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+  .group input { margin: 4px 0 0; accent-color: var(--accent); }
+  .group .g-name { font-weight: 500; font-size: 14.5px; }
+  .group .g-n { color: var(--faint); font-size: 13px; }
+  .group .g-ex { grid-column: 2 / span 2; color: var(--faint); font-size: 12.5px; line-height: 1.4; }
+  .import-opts { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 0 0 16px; font-size: 14px; color: var(--muted); }
+  .import-opts select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+  .import-opts input[type=checkbox] { accent-color: var(--accent); }
+  .row-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .linkish { border: 0; background: none; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; padding: 0; font-size: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chips a { color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; text-decoration: none; font-size: 14px; }
+  .chips a:hover { border-color: var(--accent); }
+
+  footer a { color: var(--muted); }
+  footer {
+    padding: 18px 24px; color: var(--faint); font-size: 12.5px;
+    display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; align-items: center;
+  }
+  footer code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+  footer button { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 3px 12px; cursor: pointer; color: var(--muted); }
+  footer button:hover { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="home" href="/" aria-label="teia home"><span class="mini" aria-hidden="true">🕸️</span><b>teia</b></a>
+  <form class="search" role="search"><input name="q" type="search" autocomplete="off" aria-label="Search"><button aria-label="Search">⌕</button></form>
+</header>
+
+<section class="hero">
+  <div class="logo" role="img" aria-label="spider web">🕸️</div>
+  <h1 class="wordmark">teia</h1>
+  <p class="tagline">a web search grown from <em>trusted sites</em>. No ads, no tracking, nothing hidden in the ranking.</p>
+  <form class="search" role="search"><input name="q" type="search" autocomplete="off" autofocus aria-label="Search" placeholder="Search the small web"><button aria-label="Search">⌕</button></form>
+  <div class="hint">Type <code data-fill="add: ">add: example.org</code> to trust a site, <code data-fill="place: ">place: your town</code> to add its local places, or <code data-fill="!w ">!w</code> <code data-fill="!aw ">!aw</code> <code data-fill="!gh ">!gh</code>… to jump to <a href="#" class="show-bangs">another site</a></div>
+  <div class="stats" id="stats"></div>
+  <section class="feed" aria-label="Fresh from trusted sites">
+    <div class="feed-tabs" role="tablist">
+      <button type="button" role="tab" data-kind="fresh" aria-selected="true">Fresh posts</button>
+      <button type="button" role="tab" data-kind="indexed" aria-selected="false">Just indexed</button>
+      <span class="how" id="feed-how"></span>
+    </div>
+    <ol id="feed-list"></ol>
+  </section>
+</section>
+
+<main>
+  <div class="summary"><span id="summary"></span><span class="terms" id="terms"></span></div>
+  <div id="results"></div>
+  <div id="live"></div>
+  <div class="live-status" id="live-status" aria-live="polite"></div>
+</main>
+
+<section id="trusted">
+  <h2>Trusted sites</h2>
+  <p class="lede">Every result in teia can be traced back to one of these. Trust starts here and fades with each link away from them, so add sites whose links you'd follow.</p>
+  <form class="add-seed" id="sign-in" style="display:none">
+    <input name="token" type="password" placeholder="Admin token (TEIA_ADMIN_TOKEN)" aria-label="Admin token" autocomplete="current-password">
+    <button class="btn" type="submit">Sign in to edit</button>
+  </form>
+  <div id="seed-editor">
+    <form class="add-seed" id="add-seed">
+      <input name="site" placeholder="example.org" required aria-label="Site to trust" autocomplete="off">
+      <select name="weight" aria-label="How much to trust it">
+        <option value="0.5">a little</option>
+        <option value="1" selected>trusted</option>
+        <option value="2">very trusted</option>
+      </select>
+      <input name="note" placeholder="Why trust it? (optional)" aria-label="Note" autocomplete="off" maxlength="120">
+      <button class="btn" type="submit">Trust site</button>
+    </form>
+    <div class="form-msg" id="seed-msg" aria-live="polite"></div>
+  </div>
+  <ul class="seed-list" id="seed-list"></ul>
+
+  <h2 style="margin-top:44px">Places</h2>
+  <p class="lede">Local places from Overture Maps. You can keep several areas, but search uses one at a time. Type <code>place: your town</code> in the search box to add one.</p>
+  <ul class="seed-list" id="area-list"></ul>
+</section>
+
+<footer>
+  <a href="/trusted" id="trusted-link">trusted sites</a>
+  <a href="#" id="bangs-link">!bangs</a>
+  <span>ranking: <code id="formula">relevance × trust</code></span>
+  <button id="theme" type="button">light mode</button>
+</footer>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+let liveSource = null;
+let shown = new Set();
+
+// ---------- theme ----------
+const themeBtn = $('#theme');
+const syncThemeLabel = () => themeBtn.textContent = document.documentElement.dataset.theme === 'dark' ? 'light mode' : 'dark mode';
+themeBtn.onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('teia-theme', next);
+  syncThemeLabel();
+};
+syncThemeLabel();
+
+// ---------- stats ----------
+fetch('/api/stats').then((r) => r.json()).then((s) => {
+  const n = (x) => Number(x).toLocaleString();
+  $('#stats').innerHTML = `${n(s.pages)} pages · ${n(s.sites)} sites · grown from <a href="/trusted" data-nav>${n(s.seeds)} trusted sites</a>` +
+    (s.places ? ` · ${n(s.places)} places in ${esc(s.placeArea)}` : '') +
+    (s.guide ? ` · guided by ${esc(s.guide)}` : '');
+  $('#formula').textContent = s.formula;
+});
+
+// ---------- rendering ----------
+function trustBar(t) {
+  const on = Math.round((t ?? 0) * 5);
+  return `<span class="trustbar" title="trust ${(t ?? 0).toFixed(2)}">${[0,1,2,3,4].map((i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</span>`;
+}
+
+function resultHtml(r, source) {
+  let u;
+  try { u = new URL(r.url); } catch { return ''; }
+  const path = decodeURI(u.pathname + u.search).replace(/\/$/, '');
+  const meta = [];
+  if (r.trust !== undefined) {
+    meta.push(`<span>${trustBar(r.trust)}trust ${r.trust.toFixed(2)}</span>`);
+    meta.push(r.hops === 0 ? '<span class="seed">trusted seed site</span>' : `<span>${r.hops} hop${r.hops === 1 ? '' : 's'} from a seed</span>`);
+    if (r.trackers > 0) meta.push(`<span class="trk">${r.trackers} tracker${r.trackers === 1 ? '' : 's'}</span>`);
+    meta.push(`<button class="why" type="button" data-url="${esc(r.url)}" data-score="${r.score?.toFixed(2) ?? ''}" data-rel="${r.relevance?.toFixed(2) ?? ''}">why is this here?</button>`);
+  } else if (source === 'wikipedia') {
+    meta.push('<span>live from Wikipedia search · being added to the index</span>');
+  } else if (source === 'wiby' || source === 'marginalia') {
+    meta.push(`<span title="Indexed, but with no trust until a site you trust links to it">from ${source === 'wiby' ? 'Wiby' : 'Marginalia'} · added to the index without trust</span>`);
+  }
+  return `<article class="result">
+    <div class="site"><span>${esc(u.hostname.replace(/^www\./, ''))}</span><span class="path">${esc(path)}</span></div>
+    <h3><a href="${esc(r.url)}" data-click="${esc(r.url)}" rel="noopener">${esc(r.title)}</a></h3>
+    <p>${r.snippet || ''}</p>
+    <div class="meta">${meta.join('')}</div>
+  </article>`;
+}
+
+const PLACES_SHOWN = 6;
+function placesHtml({ places, attribution, placesFormula: formula, placesArea, placeAreas, placesTotal, placePins, placesSort, nearestFormula }) {
+  if (!places?.length) return '';
+  const pretty = (c) => (c ?? '').replace(/_/g, ' ');
+  const where = placeAreas.length > 1
+    ? `<select class="area-switch" aria-label="Area">${placeAreas.map((a) => `<option ${a === placesArea ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>`
+    : esc(placesArea);
+  return `<section class="places" aria-label="Places">
+    <header><span>${placesTotal.toLocaleString()} place${placesTotal === 1 ? '' : 's'} in ${where}</span>${placesControls(placesSort, formula, nearestFormula)}</header>
+    <div class="place-map" id="place-map" role="region" aria-label="Map of ${placePins.length} places"></div>
+    ${places.map((p, i) => {
+      let site = '';
+      try { if (p.website) site = `<a href="${esc(p.website)}" rel="noopener">${esc(new URL(p.website).hostname.replace(/^www\./, ''))}</a>`; } catch {}
+      return `<div class="place" data-rank="${i}"${i >= PLACES_SHOWN ? ' hidden' : ''}>
+        <div><span class="name">${p.nameHtml}</span> <span class="cat">· ${esc(pretty(p.category))}</span></div>
+        <div class="links">${p.km != null ? `<span class="dist" title="as the crow flies">${fmtDist(p.km)}</span>` : ''}${site}<button class="on-map" type="button" data-rank="${i}" title="Show on the map">map</button><span class="conf" title="Overture's confidence that this place exists">${Math.round(p.confidence * 100)}%</span></div>
+        <div class="addr">${esc([p.address, p.locality].filter(Boolean).join(', '))}${p.phone ? ` · ${esc(p.phone)}` : ''}</div>
+      </div>`;
+    }).join('')}
+    ${places.length > PLACES_SHOWN ? `<button class="more-places" type="button">Show ${places.length - PLACES_SHOWN} more${placesTotal > places.length ? ` (top ${places.length} of ${placesTotal.toLocaleString()})` : ''}</button>` : ''}
+    <div class="attrib">${esc(attribution)}</div>
+  </section>`;
+}
+
+async function toggleWhy(btn) {
+  const art = btn.closest('.result');
+  const open = $('.explain', art);
+  if (open) { open.remove(); return; }
+  const res = await fetch('/api/why?url=' + encodeURIComponent(btn.dataset.url));
+  if (!res.ok) return;
+  const info = await res.json();
+  const label = (p) => esc(p.title || p.url).slice(0, 60);
+  const chain = info.seed
+    ? `<span class="node seed">${esc(info.page.site)}</span> <span>is a hand-picked seed site${info.seed.note ? ` (${esc(info.seed.note)})` : ''}</span>`
+    : [...info.path.map((p) => `<span class="node ${p.seed ? 'seed' : ''}" title="${esc(p.url)}">${p.seed ? '🌱 ' : ''}${label(p)}</span>`), `<span class="node">this page</span>`]
+        .join('<span class="arrow">→</span>');
+  const inbound = info.inbound.length
+    ? `<ul>${info.inbound.map((l) => `<li><a href="${esc(l.url)}">${esc(l.site)}</a> (trust ${l.trust.toFixed(2)})${l.anchor ? `, link text “${esc(l.anchor)}”` : ''}</li>`).join('')}</ul>` +
+      (info.inboundCount > info.inbound.length ? `<div>…and ${info.inboundCount - info.inbound.length} more</div>` : '')
+    : '<div>No links from other indexed sites yet.</div>';
+  const score = btn.dataset.score
+    ? `<code>${btn.dataset.rel} relevance × (0.25 + 0.75 × ${info.page.trust.toFixed(2)} trust) ÷ (1 + 0.15 × ${info.page.trackers} trackers) = ${btn.dataset.score}</code>`
+    : '';
+  const box = document.createElement('div');
+  box.className = 'explain';
+  const trustBtn = info.seed ? '' :
+    `<section><button class="btn ghost trust-site" type="button" data-site="${esc(info.page.site)}">Trust ${esc(info.page.site)}</button></section>`;
+  box.innerHTML = `
+    <section><h4>How teia found it</h4><div class="chain">${chain}</div></section>
+    <section><h4>Trusted sites linking here</h4>${inbound}</section>
+    ${score ? `<section><h4>Score</h4>${score}</section>` : ''}
+    ${trustBtn}`;
+  art.append(box);
+}
+
+document.addEventListener('click', async (e) => {
+  const why = e.target.closest('button.why');
+  if (why) { toggleWhy(why); return; }
+  const trust = e.target.closest('button.trust-site');
+  if (trust) {
+    trust.disabled = true;
+    const r = await trustSite(trust.dataset.site, 1, null);
+    trust.textContent = r.ok ? `Trusted ✓ · fetching its pages` : r.error;
+    return;
+  }
+  const nav = e.target.closest('a[data-nav], #trusted-link');
+  if (nav) { e.preventDefault(); showTrusted(); }
+});
+
+// ---------- trusted sites ----------
+async function trustSite(site, weight, note) {
+  const res = await fetch('/api/seeds', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ site, weight, note }),
+  });
+  const body = await res.json();
+  return res.ok ? { ok: true, seed: body.seed } : { ok: false, error: body.error };
+}
+
+let seedPoll = null;
+async function loadSeeds() {
+  const { seeds, lists, canEdit } = await fetch('/api/seeds').then((r) => r.json());
+  const who = await fetch('/api/whoami').then((r) => r.json());
+  $('#seed-editor').style.display = canEdit ? '' : 'none';
+  $('#sign-in').style.display = !canEdit && who.tokenRequired ? '' : 'none';
+  $('.readonly-note')?.remove();
+  if (!canEdit && !who.tokenRequired) $('#seed-list').insertAdjacentHTML('beforebegin', '<p class="readonly-note">The list can be changed from the computer teia runs on.</p>');
+  $('#seed-list').innerHTML = seeds.map((s) => `<li>
+    <span class="s-site"><a href="https://${esc(s.site)}/" rel="noopener">${esc(s.site)}</a></span>
+    <span class="s-stats">${s.hub ? 'hub (links only) · ' : ''}${s.weight !== 1 ? `weight ${s.weight} · ` : ''}${s.pages} page${s.pages === 1 ? '' : 's'}${s.status ? `<span class="status">${esc(s.status)}</span>` : ''}</span>
+    ${canEdit ? `<button class="remove" type="button" data-site="${esc(s.site)}" aria-label="Stop trusting ${esc(s.site)}" title="Stop trusting">✕</button>` : ''}
+    <span class="s-note">${esc(s.note ?? '')}</span>
+  </li>`).join('') + (lists ?? []).map((l) => `<li>
+    <span class="s-site">${esc(l.list)} <span style="color:var(--faint);font-weight:400">· imported list</span></span>
+    <span class="s-stats">${l.sites.toLocaleString()} sites sharing weight ${Number(l.weight.toFixed(2))} · ${l.pages.toLocaleString()} pages</span>
+    ${canEdit ? `<button class="remove" type="button" data-list="${esc(l.list)}" aria-label="Remove the ${esc(l.list)} list" title="Remove this list">✕</button>` : ''}
+    <span class="s-note">Each site gets a small share of the list's trust, so the list adds breadth without outweighing hand-picked sites.</span>
+  </li>`).join('');
+  // Keep refreshing while a newly added site is being fetched.
+  clearTimeout(seedPoll);
+  if (seeds.some((s) => s.status?.endsWith('…')) && document.body.classList.contains('trusted-view')) seedPoll = setTimeout(loadSeeds, 2000);
+}
+
+async function loadAreas() {
+  const { areas, canEdit } = await fetch('/api/places/imported').then((r) => r.json());
+  $('#area-list').innerHTML = areas.length ? areas.map((a) => `<li>
+    <span class="s-site">${esc(a.area)}${a.active ? ' <span class="status" style="color:var(--good);font-size:13px">· searching this area</span>' : ''}</span>
+    <span class="s-stats">${a.places.toLocaleString()} places
+      ${canEdit && !a.active ? `<button class="btn ghost use-area" type="button" data-area="${esc(a.area)}" style="margin-left:10px">Use this area</button>` : ''}</span>
+    ${canEdit ? `<button class="remove del-area" type="button" data-area="${esc(a.area)}" aria-label="Delete ${esc(a.area)} places" title="Delete these places">✕</button>` : ''}
+  </li>`).join('') : '<li><span class="s-note">No places imported yet.</span></li>';
+}
+
+$('#area-list').addEventListener('click', async (e) => {
+  const use = e.target.closest('button.use-area');
+  const del = e.target.closest('button.del-area');
+  if (use) {
+    await fetch('/api/places/active', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ area: use.dataset.area }) });
+  } else if (del) {
+    del.disabled = true;
+    await fetch('/api/places/area?area=' + encodeURIComponent(del.dataset.area), { method: 'DELETE' });
+  } else return;
+  loadAreas();
+});
+
+document.addEventListener('click', (e) => {
+  const more = e.target.closest('button.more-places');
+  if (!more) return;
+  more.closest('.places').querySelectorAll('.place[hidden]').forEach((p) => p.hidden = false);
+  more.remove();
+});
+
+// ---------- your location: stored only in this browser, rounded to ~100 m ----------
+let lastQuery = '';
+function getHome() {
+  try {
+    const h = JSON.parse(localStorage.getItem('teia-home') ?? 'null');
+    return h && Number.isFinite(h.lat) && Number.isFinite(h.lon) ? h : null;
+  } catch { return null; }
+}
+function setHome(lat, lon) {
+  // 3 decimal places ≈ 110 m north–south: enough for "nearest", not your front door.
+  localStorage.setItem('teia-home', JSON.stringify({ lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000 }));
+}
+const getPlaceSort = () => localStorage.getItem('teia-place-sort') === 'best' ? 'best' : 'near';
+
+const usesMiles = ['en-US', 'en-GB', 'en-LR', 'my-MM'].includes(navigator.language);
+function fmtDist(km) {
+  if (usesMiles) {
+    const mi = km * 0.621371;
+    return mi < 0.1 ? `${Math.round(mi * 5280 / 10) * 10} ft` : `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} mi`;
+  }
+  return km < 1 ? `${Math.round(km * 100) * 10} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
+}
+
+function placesControls(sort, formula, nearestFormula) {
+  if (!getHome()) {
+    return `<span class="ctrl"><button class="linkish set-home" type="button" title="Saved only in this browser">📍 set my location</button>
+      <span title="ranked by ${esc(formula)}">ranked by match × confidence</span></span>`;
+  }
+  return `<span class="ctrl">
+    <span class="seg" role="group" aria-label="Sort places">
+      <button type="button" data-sort="near" aria-pressed="${sort === 'near'}" title="${esc(nearestFormula)}">Nearest</button>
+      <button type="button" data-sort="best" aria-pressed="${sort === 'best'}" title="${esc(formula)}">Best match</button>
+    </span>
+    <button class="linkish set-home" type="button" title="Saved only in this browser">move</button>
+    <button class="linkish clear-home" type="button">forget</button>
+  </span>`;
+}
+
+function startPicking() {
+  const el = $('#place-map');
+  if (!el || !placeMap) return;
+  el.classList.add('picking');
+  const banner = document.createElement('div');
+  banner.className = 'pick-banner';
+  banner.innerHTML = 'Click where you are. Rounded to ~100 m, saved only in this browser. <button class="linkish" type="button">cancel</button>';
+  el.append(banner);
+  const stop = () => { el.classList.remove('picking'); banner.remove(); placeMap?.off('click', onPick); };
+  const onPick = (e) => { stop(); setHome(e.latlng.lat, e.latlng.lng); runSearch(lastQuery, false); };
+  $('button', banner).onclick = (e) => { e.stopPropagation(); stop(); };
+  placeMap.on('click', onPick);
+}
+
+function openLocationPanel() {
+  const card = $('.places');
+  if (!card) return;
+  const existing = $('.loc-panel', card);
+  if (existing) { existing.remove(); return; }
+  const panel = document.createElement('div');
+  panel.className = 'loc-panel';
+  panel.innerHTML = `
+    <form>
+      <input name="addr" placeholder="Street address, neighborhood or ZIP code" autocomplete="street-address" aria-label="Your address">
+      <button class="btn" type="submit">Find</button>
+    </form>
+    <div class="alt">
+      <span>or</span>
+      <button class="linkish" type="button" data-loc="device">use my device's location</button>
+      <button class="linkish" type="button" data-loc="map">click it on the map</button>
+      <button class="linkish" type="button" data-loc="cancel">cancel</button>
+    </div>
+    <div class="loc-msg">Rounded to about 100 m and saved only in this browser. Address lookups go from your browser to OpenStreetMap, not to teia.</div>
+    <div class="loc-choices"></div>`;
+  $('header', card).after(panel);
+  const msg = $('.loc-msg', panel);
+  const say = (text, err = false) => { msg.textContent = text; msg.classList.toggle('err', err); };
+  const done = (lat, lon) => { setHome(lat, lon); runSearch(lastQuery, false); };
+  $('input', panel).focus();
+
+  $('form', panel).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = $('input', panel).value.trim();
+    if (!q) return;
+    say('Looking it up…');
+    $('.loc-choices', panel).innerHTML = '';
+    try {
+      // Bias toward the area being searched so "123 Main St" lands in the right town.
+      const [w, s0, e0, n] = currentAreaBounds() ?? [];
+      const params = new URLSearchParams({ q, format: 'jsonv2', limit: '4' });
+      if (w !== undefined) params.set('viewbox', [w - 0.3, n + 0.3, e0 + 0.3, s0 - 0.3].join(','));
+      const hits = await fetch('https://nominatim.openstreetmap.org/search?' + params, { headers: { 'accept-language': navigator.language } })
+        .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      if (!hits.length) { say('No match. Try adding the town, or use a nearby intersection.', true); return; }
+      if (hits.length === 1) { done(Number(hits[0].lat), Number(hits[0].lon)); return; }
+      say('Which one?');
+      $('.loc-choices', panel).innerHTML = hits.map((h, i) => `<button type="button" data-i="${i}">${esc(h.display_name)}</button>`).join('');
+      $('.loc-choices', panel).onclick = (ev) => {
+        const b = ev.target.closest('button[data-i]');
+        if (b) done(Number(hits[b.dataset.i].lat), Number(hits[b.dataset.i].lon));
+      };
+    } catch {
+      say("Couldn't reach the address lookup. Try your device's location or the map instead.", true);
+    }
+  });
+
+  panel.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-loc]');
+    if (!b) return;
+    if (b.dataset.loc === 'cancel') { panel.remove(); return; }
+    if (b.dataset.loc === 'map') { panel.remove(); startPicking(); return; }
+    if (!navigator.geolocation) { say('This browser has no location access.', true); return; }
+    say('Asking the browser for your location…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => done(pos.coords.latitude, pos.coords.longitude),
+      (err) => say(err.code === 1 ? 'Location permission was denied. Type an address instead.' : "The browser couldn't find your location. Type an address instead.", true),
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60_000 },
+    );
+  });
+}
+
+// Bounds of the current place pins, used to bias address lookups toward the searched town.
+let lastPinBounds = null;
+const currentAreaBounds = () => lastPinBounds;
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('button.set-home')) { openLocationPanel(); return; }
+  if (e.target.closest('button.clear-home')) { localStorage.removeItem('teia-home'); runSearch(lastQuery, false); return; }
+  const seg = e.target.closest('.seg button[data-sort]');
+  if (seg) { localStorage.setItem('teia-place-sort', seg.dataset.sort); runSearch(lastQuery, false); }
+});
+
+// ---------- places map (Leaflet + OpenStreetMap tiles, loaded only when needed) ----------
+let lastPlaces = [];
+let placeMap = null;
+let pinLayers = [];
+let leafletReady = null;
+
+function loadLeaflet() {
+  leafletReady ??= new Promise((resolve, reject) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+    css.crossOrigin = '';
+    document.head.append(css);
+    const js = document.createElement('script');
+    js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    js.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+    js.crossOrigin = '';
+    js.onload = resolve;
+    js.onerror = () => { leafletReady = null; reject(new Error('could not load the map library')); };
+    document.head.append(js);
+  });
+  return leafletReady;
+}
+
+async function drawPlaceMap(pins, places, sort) {
+  try { await loadLeaflet(); } catch { $('#place-map')?.remove(); return; }
+  const el = $('#place-map');
+  if (!el || !pins?.length) return;
+  if (placeMap) { placeMap.remove(); placeMap = null; }
+
+  placeMap = L.map(el, { scrollWheelZoom: false, zoomControl: true });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · places © Overture Maps',
+  }).addTo(placeMap);
+
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  const faint = getComputedStyle(document.documentElement).getPropertyValue('--faint').trim();
+  const byRank = new Map(places.map((p, i) => [i, p]));
+  pinLayers = [];
+  // Draw lower-ranked pins first so the listed ones sit on top.
+  for (const [lat, lon, name, category, rank] of [...pins].reverse()) {
+    const listed = rank < places.length;
+    const marker = L.circleMarker([lat, lon], {
+      radius: listed ? 7 : 4.5,
+      color: listed ? '#0d0e11' : faint,
+      weight: listed ? 1.5 : 1,
+      fillColor: listed ? accent : faint,
+      fillOpacity: listed ? 0.95 : 0.6,
+    }).addTo(placeMap);
+    const p = byRank.get(rank);
+    const osm = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=19/${lat}/${lon}`;
+    let site = '';
+    try { if (p?.website) site = `<br><a href="${esc(p.website)}" rel="noopener">${esc(new URL(p.website).hostname.replace(/^www\./, ''))}</a>`; } catch {}
+    marker.bindPopup(`<b>${esc(name)}</b><br><span class="pc">${esc((category ?? '').replace(/_/g, ' '))}</span>` +
+      (p ? `<br>${esc([p.address, p.locality].filter(Boolean).join(', '))}${p.phone ? `<br>${esc(p.phone)}` : ''}${site}` : '') +
+      `<br><a href="${osm}" rel="noopener">open in OpenStreetMap</a>`);
+    if (listed) marker.on('click', () => highlightPlace(rank, false));
+    pinLayers[rank] = marker;
+  }
+  const lats = pins.map((p) => p[0]);
+  const lons = pins.map((p) => p[1]);
+  lastPinBounds = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  const home = getHome();
+  if (home) {
+    L.marker([home.lat, home.lon], {
+      icon: L.divIcon({ className: '', html: '<div class="home-pin">🏠</div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+      zIndexOffset: 1000, keyboard: false,
+    }).addTo(placeMap).bindPopup('<b>Your location</b><br><span class="pc">saved only in this browser</span>');
+  }
+  // Nearest mode frames you and the closest handful; otherwise frame every match.
+  const frame = home && sort === 'near'
+    ? [[home.lat, home.lon], ...pins.slice(0, 8).map(([lat, lon]) => [lat, lon])]
+    : pins.map(([lat, lon]) => [lat, lon]);
+  placeMap.fitBounds(L.latLngBounds(frame), { padding: [28, 28], maxZoom: 16 });
+}
+
+function highlightPlace(rank, fromList) {
+  document.querySelectorAll('.place.focus').forEach((el) => el.classList.remove('focus'));
+  const row = $(`.place[data-rank="${rank}"]`);
+  if (row) {
+    row.hidden = false;
+    row.classList.add('focus');
+    if (!fromList) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  const m = pinLayers[rank];
+  if (m && fromList && placeMap) {
+    placeMap.setView(m.getLatLng(), Math.max(placeMap.getZoom(), 16));
+    m.openPopup();
+    $('#place-map').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button.on-map');
+  if (btn) highlightPlace(Number(btn.dataset.rank), true);
+});
+
+// Switching area from the Places card re-runs the current search there.
+document.addEventListener('change', async (e) => {
+  const sel = e.target.closest('select.area-switch');
+  if (!sel) return;
+  await fetch('/api/places/active', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ area: sel.value }) });
+  runSearch(new URLSearchParams(location.search).get('q') ?? $('main input[name=q], .topbar input[name=q]').value, false);
+});
+
+function showTrusted(push = true) {
+  if (liveSource) { liveSource.close(); liveSource = null; }
+  if (push) history.pushState({ trusted: true }, '', '/trusted');
+  document.body.classList.remove('has-results');
+  document.body.classList.add('trusted-view');
+  document.title = 'Trusted sites · teia';
+  loadSeeds();
+  loadAreas();
+}
+
+$('#sign-in').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  localStorage.setItem('teia-token', new FormData(e.target).get('token'));
+  const who = await fetch('/api/whoami').then((r) => r.json());
+  if (!who.canEdit) {
+    localStorage.removeItem('teia-token');
+    $('#seed-msg').classList.add('err');
+    $('#seed-msg').textContent = "That token didn't work.";
+  } else {
+    $('#seed-msg').classList.remove('err');
+    $('#seed-msg').textContent = 'Signed in. This browser will remember it.';
+  }
+  e.target.reset();
+  loadSeeds();
+  loadAreas();
+});
+
+$('#add-seed').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const data = new FormData(f);
+  const msg = $('#seed-msg');
+  const btn = $('button', f);
+  btn.disabled = true;
+  const r = await trustSite(data.get('site'), Number(data.get('weight')), data.get('note') || null);
+  btn.disabled = false;
+  msg.classList.toggle('err', !r.ok);
+  if (r.ok) {
+    msg.textContent = `Now trusting ${r.seed.site}. Fetching its first pages; they'll be searchable in a minute.`;
+    f.reset();
+  } else {
+    msg.textContent = r.error;
+  }
+  loadSeeds();
+});
+
+$('#seed-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button.remove');
+  if (!btn) return;
+  btn.disabled = true;
+  if (btn.dataset.list) {
+    await fetch('/api/seeds?list=' + encodeURIComponent(btn.dataset.list), { method: 'DELETE' });
+    $('#seed-msg').textContent = `Removed the ${btn.dataset.list} list. Its pages stay indexed but no longer get seed trust.`;
+    loadSeeds();
+    return;
+  }
+  await fetch('/api/seeds?site=' + encodeURIComponent(btn.dataset.site), { method: 'DELETE' });
+  $('#seed-msg').classList.remove('err');
+  $('#seed-msg').textContent = `Stopped trusting ${btn.dataset.site}. Its pages stay indexed but no longer get seed trust.`;
+  loadSeeds();
+});
+// Clicking a result boosts its outlinks in the crawl queue. Nothing about you or your query is stored.
+document.addEventListener('mousedown', (e) => {
+  const a = e.target.closest('a[data-click]');
+  if (a && e.button <= 1) navigator.sendBeacon('/api/click?url=' + encodeURIComponent(a.dataset.click));
+});
+
+// ---------- commands typed into the search box ----------
+function parseCommand(q) {
+  let m = q.match(/^(?:add|trust)\s*:\s*(\S+)\s*(.*)$/i);
+  if (m) return { kind: 'add', site: m[1], note: m[2].trim() || null };
+  m = q.match(/^places?\s*:\s*(.+)$/i);
+  if (m) return { kind: 'place', name: m[1].trim() };
+  return null;
+}
+
+function showPanel(html) {
+  document.body.classList.remove('trusted-view');
+  document.body.classList.add('has-results');
+  $('#summary').textContent = '';
+  $('#live').innerHTML = '';
+  $('#live-status').textContent = '';
+  $('#live-status').classList.remove('busy');
+  $('#terms').innerHTML = '';
+  $('#results').innerHTML = `<section class="cmd">${html}</section>`;
+  return $('#results .cmd');
+}
+
+async function runCommand(cmd, raw) {
+  document.querySelectorAll('input[name=q]').forEach((i) => i.value = raw);
+  document.title = `${raw} · teia`;
+  if (cmd.kind === 'add') return addCommand(cmd);
+  if (cmd.kind === 'place') return placeCommand(cmd.name);
+}
+
+let addPoll = null;
+async function addCommand({ site, note }) {
+  clearTimeout(addPoll);
+  const panel = showPanel(`<h2>🌱 Trusting ${esc(site)}…</h2>`);
+  const r = await fetch('/api/seeds', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ site, note, weight: 1 }),
+  });
+  const body = await r.json();
+  if (!r.ok) { panel.innerHTML = `<h2>Couldn't add that site</h2><p class="sub err">${esc(body.error)}</p>`; return; }
+  const s = body.seed.site;
+  const head = body.wasTrusted
+    ? `<h2>🌱 ${esc(s)} is already trusted</h2><p class="sub">${body.seed.pages} of its pages are in the index.${note ? ' Note updated.' : ''}</p>`
+    : `<h2>🌱 Now trusting ${esc(s)}</h2><p class="sub">Trust will flow from it to the sites it links to. Added to <code>seeds.txt</code>.</p>`;
+  const render = (info) => {
+    const pages = info.pages.length
+      ? `<ul class="pages">${info.pages.map((p) => `<li><a href="${esc(p.url)}" rel="noopener">${esc(p.title || p.url)}</a></li>`).join('')}</ul>` : '';
+    const status = info.busy
+      ? `<div class="busy-line">Fetching its first pages… ${info.pages.length ? `${info.pages.length} so far` : ''}</div>`
+      : `<div class="sub">${info.seed?.status ? esc(info.seed.status[0].toUpperCase() + info.seed.status.slice(1)) + '. ' : ''}They're searchable now. The regular crawl will pick up the rest.</div>`;
+    panel.innerHTML = head + status + pages +
+      `<div class="row-actions" style="margin-top:14px"><a href="/trusted" data-nav>All trusted sites</a></div>`;
+  };
+  const poll = async () => {
+    const info = await fetch('/api/seeds?site=' + encodeURIComponent(s)).then((x) => x.json());
+    render(info);
+    if (info.busy) addPoll = setTimeout(poll, 1500);
+  };
+  poll();
+}
+
+const pretty = (c) => (c ?? 'other').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
+const shortArea = (label) => {
+  const parts = label.split(',').map((p) => p.trim());
+  return [...new Set([parts[0], parts.length > 2 ? parts[parts.length - 2] : parts[1]].filter(Boolean))].join(', ');
+};
+
+async function placeCommand(name) {
+  let panel = showPanel(`<h2>📍 Finding “${esc(name)}”…</h2><div class="busy-line">Looking it up on OpenStreetMap</div>`);
+  const r = await fetch('/api/places/areas?q=' + encodeURIComponent(name));
+  const body = await r.json();
+  if (!r.ok) { panel.innerHTML = `<h2>Couldn't look that up</h2><p class="sub err">${esc(body.error)}</p>`; return; }
+  if (!body.areas.length) { panel.innerHTML = `<h2>No place called “${esc(name)}”</h2><p class="sub">Try adding a region or country, e.g. <code>place: Springfield, IL</code>.</p>`; return; }
+
+  const km = (a) => {
+    const [w, s, e, n] = a.bbox;
+    const midLat = (s + n) / 2 * Math.PI / 180;
+    return `${Math.round((e - w) * 111 * Math.cos(midLat))} × ${Math.round((n - s) * 111)} km`;
+  };
+  panel.innerHTML = `<h2>📍 Which “${esc(name)}”?</h2>
+    <p class="sub">Pick the area to import places from. Place data comes from Overture Maps; the lookup uses OpenStreetMap.</p>
+    <div class="choices">${body.areas.map((a, i) => `
+      <button class="choice" type="button" data-i="${i}" ${a.tooBig ? 'disabled' : ''}>
+        <b>${esc(a.label)}</b>
+        <span>${esc(a.kind)} · ${km(a)}${a.tooBig ? ' · too large to import at once; try a city or county' : ''}</span>
+      </button>`).join('')}</div>`;
+  panel.querySelectorAll('.choice').forEach((b) => b.addEventListener('click', () => previewArea(body.areas[b.dataset.i])));
+}
+
+async function previewArea(area) {
+  const label = shortArea(area.label);
+  const panel = showPanel(`<h2>📍 ${esc(label)}</h2><div class="busy-line">Reading Overture's open places data for this area. This takes 5–30 seconds…</div>`);
+  const r = await fetch('/api/places/preview', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bbox: area.bbox, area: label }),
+  });
+  const p = await r.json();
+  if (!r.ok) { panel.innerHTML = `<h2>Couldn't read places for ${esc(label)}</h2><p class="sub err">${esc(p.error)}</p>`; return; }
+  if (!p.total) { panel.innerHTML = `<h2>No places found in ${esc(label)}</h2>`; return; }
+
+  const n = (x) => Number(x).toLocaleString();
+  panel.innerHTML = `
+    <h2>📍 ${n(p.total)} places in ${esc(label)}</h2>
+    <p class="sub">Overture release ${esc(p.release)}, read in ${(p.ms / 1000).toFixed(1)}s. Choose what to add to teia.</p>
+    <div class="groups">${p.groups.map((g, i) => `
+      <label class="group">
+        <input type="checkbox" name="g" value="${i}" checked>
+        <span class="g-name">${esc(pretty(g.group))}</span>
+        <span class="g-n">${n(g.n)}</span>
+        <span class="g-ex">${esc(g.examples.map(pretty).join(', '))}</span>
+      </label>`).join('')}</div>
+    <div class="import-opts">
+      <label>Skip places Overture is less sure exist:
+        <select name="conf">${[0.3, 0.5, 0.6, 0.7, 0.8, 0.9].map((c) =>
+          `<option value="${c}" ${c === 0.6 ? 'selected' : ''}>below ${Math.round(c * 100)}%</option>`).join('')}</select>
+      </label>
+      <label><input type="checkbox" name="crawl"> Also crawl their websites</label>
+    </div>
+    <div class="row-actions">
+      <button class="btn" type="button" id="do-import">Import</button>
+      <button class="linkish" type="button" id="toggle-all">select none</button>
+      <span class="sub" id="import-note" style="margin:0"></span>
+    </div>`;
+
+  const selection = () => {
+    const groups = new Set([...panel.querySelectorAll('input[name=g]:checked')].map((c) => Number(c.value)));
+    const conf = Number($('select[name=conf]', panel).value);
+    const chosen = p.points.filter(([g, c]) => groups.has(g) && c >= conf);
+    return { groups, conf, count: chosen.length, sites: chosen.filter((x) => x[2]).length };
+  };
+  const update = () => {
+    const s = selection();
+    const crawl = $('input[name=crawl]', panel).checked;
+    $('#do-import').textContent = `Import ${n(s.count)} places`;
+    $('#do-import').disabled = s.count === 0;
+    $('#import-note').textContent = crawl ? `${n(s.sites)} websites will join the crawl queue` : `${n(s.sites)} of them have websites`;
+    $('#toggle-all').textContent = s.groups.size === p.groups.length ? 'select none' : 'select all';
+  };
+  panel.addEventListener('change', update);
+  $('#toggle-all').onclick = () => {
+    const all = selection().groups.size !== p.groups.length;
+    panel.querySelectorAll('input[name=g]').forEach((c) => c.checked = all);
+    update();
+  };
+  update();
+
+  $('#do-import').onclick = async () => {
+    const s = selection();
+    $('#do-import').disabled = true;
+    $('#do-import').textContent = 'Importing…';
+    const res = await fetch('/api/places/import', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: p.id, minConfidence: s.conf, queueWebsites: $('input[name=crawl]', panel).checked,
+        groups: [...s.groups].map((i) => p.groups[i].group),
+      }),
+    });
+    const done = await res.json();
+    if (!res.ok) { $('#import-note').innerHTML = `<span class="err">${esc(done.error)}</span>`; return; }
+    const tries = ['coffee', 'library', 'bakery', 'hardware store', 'park', 'bookstore'];
+    panel.innerHTML = `<h2>📍 Added ${n(done.places)} places in ${esc(done.area)}</h2>
+      <p class="sub">Place results now come from ${esc(done.area)}. Switch areas any time on the <a href="/trusted" data-nav>Trusted sites</a> page.${done.queued ? ` ${n(done.queued)} websites joined the crawl queue; run <code>npm run crawl</code> to fetch them.` : ''}</p>
+      <div class="chips">${tries.map((t) => `<a href="/?q=${encodeURIComponent(t)}" data-q="${esc(t)}">${esc(t)}</a>`).join('')}</div>`;
+  };
+}
+
+// Hint chips fill the search box; result chips run a search.
+document.addEventListener('click', (e) => {
+  const fill = e.target.closest('[data-fill]');
+  if (fill) {
+    const input = fill.closest('.hero').querySelector('input[name=q]');
+    input.value = fill.dataset.fill;
+    input.focus();
+    return;
+  }
+  const chip = e.target.closest('a[data-q]');
+  if (chip) { e.preventDefault(); runSearch(chip.dataset.q); }
+});
+
+// ---------- homepage feed ----------
+const FEED_SHOWN = 15;
+function ago(t) {
+  const m = Math.max(0, (Date.now() - t) / 60000);
+  return m < 60 ? `${Math.round(m)}m ago` : m < 48 * 60 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+}
+async function loadFeed(kind = localStorage.getItem('teia-feed') ?? 'fresh') {
+  document.querySelectorAll('.feed-tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.kind === kind)));
+  const { entries, formula } = await fetch('/api/feed?kind=' + kind).then((r) => r.json());
+  $('#feed-how').textContent = kind === 'fresh' ? 'ranked by trust and age, not votes' : 'newest in the index';
+  $('#feed-how').title = formula ?? '';
+  const list = $('#feed-list');
+  if (!entries.length) {
+    list.innerHTML = `<li class="empty" style="display:block">${kind === 'fresh' ? 'No fresh posts yet. teia checks trusted sites\' feeds every few hours.' : 'Nothing indexed yet.'}</li>`;
+    return;
+  }
+  list.innerHTML = entries.map((e, i) => `<li${i >= FEED_SHOWN ? ' hidden' : ''}>
+    <a class="t" href="${esc(e.url)}" data-click="${esc(e.url)}" rel="noopener">${esc(e.title)}</a>
+    <span class="m">${e.trusted ? '<span class="star" title="from a site you trust">★</span> ' : ''}${esc(e.site)} · ${ago(e.published ?? e.fetched)}</span>
+  </li>`).join('') + (entries.length > FEED_SHOWN ? `<li style="display:block"><button class="more" type="button">more</button></li>` : '');
+}
+document.addEventListener('click', (e) => {
+  const tab = e.target.closest('.feed-tabs button[data-kind]');
+  if (tab) { localStorage.setItem('teia-feed', tab.dataset.kind); loadFeed(tab.dataset.kind); return; }
+  const more = e.target.closest('.feed .more');
+  if (more) { document.querySelectorAll('#feed-list li[hidden]').forEach((li) => li.hidden = false); more.closest('li').remove(); }
+});
+loadFeed();
+
+// ---------- bangs ----------
+let bangNames = null;
+const bangList = fetch('/api/bangs').then((r) => r.json()).then((j) => {
+  bangNames = new Set(j.bangs.flatMap((b) => b.names));
+  return j.bangs;
+}).catch(() => []);
+
+async function bangTarget(q) {
+  const m = q.match(/(?:^|\s)!(\S*)(?:\s|$)/);
+  if (!m) return false;
+  await bangList;
+  const name = m[1].toLowerCase();
+  const rest = q.replace(/(?:^|\s)!\S*(?=\s|$)/, ' ').trim();
+  return (name === '' && rest) || bangNames?.has(name);
+}
+
+async function showBangs() {
+  const bangs = await bangList;
+  showPanel(`<h2>!bangs</h2>
+    <p class="sub">Put one anywhere in a search to jump straight to that site, e.g. <code>!w spider silk</code>. A lone <code>!</code> jumps to teia's top result.
+    teia still indexes around what you searched, in the background. Edit <code>bangs.txt</code> to add your own.</p>
+    <ul class="pages" style="columns: 2; padding-left: 0; list-style: none">${bangs.map((b) =>
+      `<li><code>${b.names.map((n) => '!' + esc(n)).join(' ')}</code> ${esc(b.description)}</li>`).join('')}</ul>`);
+  document.title = '!bangs · teia';
+}
+
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('#bangs-link, a.show-bangs');
+  if (!link) return;
+  e.preventDefault();
+  showBangs();
+});
+
+// ---------- search ----------
+async function runSearch(q, push = true) {
+  q = q.trim();
+  // Known bangs go through the server, which redirects (and indexes in the background).
+  if (q && await bangTarget(q)) { location.href = '/?q=' + encodeURIComponent(q); return; }
+  if (liveSource) { liveSource.close(); liveSource = null; }
+  document.body.classList.remove('trusted-view');
+  const cmd = parseCommand(q);
+  if (cmd) return runCommand(cmd, q);
+  if (!q) {
+    document.body.classList.remove('has-results');
+    document.title = 'teia';
+    if (push) history.pushState({}, '', '/');
+    return;
+  }
+  if (push) history.pushState({ q }, '', '/?q=' + encodeURIComponent(q));
+  document.title = `${q} · teia`;
+  document.body.classList.add('has-results');
+  document.querySelectorAll('input[name=q]').forEach((i) => i.value = q);
+
+  $('#results').innerHTML = '';
+  $('#live').innerHTML = '';
+  $('#summary').textContent = '';
+  $('#terms').innerHTML = '';
+
+  lastQuery = q;
+  const home = getHome();
+  const near = home ? `&near=${home.lat},${home.lon}&sort=${getPlaceSort()}` : '';
+  const res = await fetch('/api/search?q=' + encodeURIComponent(q) + near).then((r) => r.json());
+  shown = new Set(res.results.map((r) => r.url));
+  if (res.places?.length) drawPlaceMap(res.placePins, res.places, res.placesSort);
+  $('#summary').textContent = `${res.results.length} results from the index in ${res.ms} ms`;
+  lastPlaces = res.places ?? [];
+  $('#results').innerHTML = placesHtml(res) + (res.results.length
+    ? res.results.map((r) => resultHtml(r)).join('')
+    : '<p class="empty">Nothing in the index yet. Looking further out…</p>');
+
+  startLive(q);
+}
+
+function startLive(q) {
+  const status = $('#live-status');
+  const setStatus = (text, busy = true) => { status.textContent = text; status.classList.toggle('busy', busy); };
+  setStatus('Looking further out…');
+
+  const src = new EventSource(`/api/live?q=${encodeURIComponent(q)}&shown=${encodeURIComponent([...shown].join('\n'))}`);
+  liveSource = src;
+  src.addEventListener('status', (e) => setStatus(JSON.parse(e.data).text));
+  src.addEventListener('terms', (e) => {
+    if (liveSource !== src) return;
+    const ev = JSON.parse(e.data);
+    // One slot, replaced each time, so terms from earlier searches can never pile up.
+    $('#terms').title = `Related terms suggested by ${ev.model}`;
+    $('#terms').innerHTML = ev.terms.map((t) => `<a href="/?q=${encodeURIComponent(t)}">${esc(t)}</a>`).join('');
+  });
+  src.addEventListener('results', (e) => {
+    const ev = JSON.parse(e.data);
+    ev.results.forEach((r) => shown.add(r.url));
+    const group = document.createElement('div');
+    group.innerHTML = `<div class="group-label">${esc(ev.label)}</div>` + ev.results.map((r) => resultHtml(r, ev.source)).join('');
+    $('#live').append(group);
+  });
+  src.addEventListener('done', (e) => {
+    const ev = JSON.parse(e.data);
+    setStatus(`Finished looking further out in ${(ev.ms / 1000).toFixed(1)}s. Anything new found is now in the index.`, false);
+    src.close();
+  });
+  src.onerror = () => { setStatus('', false); src.close(); };
+}
+
+// Search-term links in the "related terms" row stay inside the app.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('.terms a');
+  if (!a) return;
+  e.preventDefault();
+  runSearch(new URL(a.href).searchParams.get('q'));
+});
+
+document.querySelectorAll('form.search').forEach((f) => f.addEventListener('submit', (e) => {
+  e.preventDefault();
+  runSearch(new FormData(f).get('q'));
+}));
+function route() {
+  if (location.pathname === '/trusted') showTrusted(false);
+  else runSearch(new URLSearchParams(location.search).get('q') ?? '', false);
+}
+window.addEventListener('popstate', route);
+route();
+</script>
+</body>
+</html>

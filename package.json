@@ -1,0 +1,29 @@
+{
+  "name": "teia",
+  "version": "0.1.0",
+  "description": "A small, non-commercial search engine built on trusted seed sites and TrustRank",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "teia": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "seed": "npm run -s teia -- seed",
+    "crawl": "npm run -s teia -- crawl",
+    "trust": "npm run -s teia -- trust",
+    "serve": "npm run -s teia -- serve",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "^2.0.1-r.2",
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.15",
+    "robots-parser": "^3.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  },
+  "license": "AGPL-3.0-or-later"
+}

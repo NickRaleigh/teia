@@ -1,0 +1,40 @@
+# teia bangs: put !name anywhere in a search to jump straight to another site.
+# format:  name[,alias…]  URL with {q} where the search goes   # description
+# A lone "!" jumps to teia's top result. Edit freely; changes apply without a restart.
+
+# reference
+w,wiki        https://en.wikipedia.org/wiki/Special:Search?search={q}        # Wikipedia
+wt            https://en.wiktionary.org/wiki/Special:Search?search={q}       # Wiktionary
+sep           https://plato.stanford.edu/search/searcher.py?query={q}        # Stanford Encyclopedia of Philosophy
+gut           https://www.gutenberg.org/ebooks/search/?query={q}             # Project Gutenberg
+ol            https://openlibrary.org/search?q={q}                           # Open Library
+ia            https://archive.org/search?query={q}                           # Internet Archive
+wb            https://web.archive.org/web/*/{q}                              # Wayback Machine
+owid          https://ourworldindata.org/search?q={q}                        # Our World in Data
+
+# code & docs
+aw,arch       https://wiki.archlinux.org/index.php?search={q}                # Arch Wiki
+man           https://man7.org/linux/man-pages/dir_all_alphabetic.html#{q}   # Linux man pages index
+mdn           https://developer.mozilla.org/en-US/search?q={q}               # MDN
+py            https://docs.python.org/3/search.html?q={q}                    # Python docs
+rs,rust       https://doc.rust-lang.org/std/?search={q}                      # Rust std
+crates        https://crates.io/search?q={q}                                 # crates.io
+pypi          https://pypi.org/search/?q={q}                                 # PyPI
+npm           https://www.npmjs.com/search?q={q}                             # npm
+gh            https://github.com/search?q={q}&type=repositories              # GitHub
+so            https://stackoverflow.com/search?q={q}                         # Stack Overflow
+hn            https://hn.algolia.com/?q={q}                                  # Hacker News search
+
+# other search engines
+mg            https://marginalia-search.com/search?query={q}                 # Marginalia
+wiby          https://wiby.me/?q={q}                                         # Wiby
+ddg           https://duckduckgo.com/?q={q}                                  # DuckDuckGo
+g             https://www.google.com/search?q={q}                            # Google
+mj            https://www.mojeek.com/search?q={q}                            # Mojeek
+
+# maps, media, shopping
+osm,maps      https://www.openstreetmap.org/search?query={q}                 # OpenStreetMap
+yt            https://www.youtube.com/results?search_query={q}               # YouTube
+r             https://www.reddit.com/search/?q={q}                           # Reddit
+imdb          https://www.imdb.com/find/?q={q}                               # IMDb
+a             https://www.amazon.com/s?k={q}                                 # Amazon
